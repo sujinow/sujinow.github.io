@@ -27,8 +27,10 @@ jobs:
           python - <<'PY'
           import os
           import json
+          import time
           import urllib.request
           import urllib.parse
+          import urllib.error
           from datetime import datetime, timedelta, timezone
 
           now = datetime.now(timezone(timedelta(hours=9)))
@@ -37,7 +39,26 @@ jobs:
 
           restaurants = {}
           page = 1
-          page_size = 100
+          page_size = 50
+
+          def fetch(url, page):
+              for attempt in range(5):
+                  try:
+                      with urllib.request.urlopen(url, timeout=60) as response:
+                          return json.load(response)["response"]
+                  except urllib.error.HTTPError as e:
+                      print("Page:", page, "HTTP error:", e.code)
+                      if e.code not in (429, 500, 502, 503, 504):
+                          raise RuntimeError(f"HTTP error {e.code}") from None
+                  except (urllib.error.URLError, TimeoutError):
+                      print("Connection error on page:", page)
+
+                  if attempt == 4:
+                      raise RuntimeError(f"Page {page} failed after 5 attempts")
+
+                  wait = 5 * (2 ** attempt)
+                  print("Retry in", wait, "seconds")
+                  time.sleep(wait)
 
           while True:
               params = {
@@ -54,8 +75,7 @@ jobs:
                   + urllib.parse.urlencode(params)
               )
 
-              with urllib.request.urlopen(url, timeout=60) as response:
-                  result = json.load(response)["response"]
+              result = fetch(url, page)
 
               if str(result["header"]["resultCode"]) != "0":
                   raise RuntimeError("API response error")
@@ -67,7 +87,7 @@ jobs:
               if isinstance(items, dict):
                   items = [items]
 
-              print("Page:", page, "Total:", total)
+              print("Page:", page, "Total:", total, "Received:", len(items))
 
               if not items and (page - 1) * page_size < total:
                   raise RuntimeError("Unexpected empty page")
@@ -103,6 +123,7 @@ jobs:
                   break
 
               page += 1
+              time.sleep(2)
 
           records = sorted(
               restaurants.values(),
