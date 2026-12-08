@@ -1,0 +1,137 @@
+name: Update Suji Data
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 23 * * *'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: update-suji-data
+  cancel-in-progress: false
+
+jobs:
+  update-data:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Fetch Suji restaurants
+        env:
+          API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
+        run: |
+          python - <<'PY'
+          import os
+          import json
+          import urllib.request
+          import urllib.parse
+          from datetime import datetime, timedelta, timezone
+
+          now = datetime.now(timezone(timedelta(hours=9)))
+          today = now.date()
+          start = today - timedelta(days=30)
+
+          restaurants = {}
+          page = 1
+          page_size = 100
+
+          while True:
+              params = {
+                  "serviceKey": os.environ["API_KEY"],
+                  "pageNo": page,
+                  "numOfRows": page_size,
+                  "cond[OPN_ATMY_GRP_CD::EQ]": "4050000",
+                  "cond[LCPMT_YMD::GTE]": str(start)
+              }
+
+              url = (
+                  "https://apis.data.go.kr/1741000/"
+                  "general_restaurants/info?"
+                  + urllib.parse.urlencode(params)
+              )
+
+              with urllib.request.urlopen(url, timeout=60) as response:
+                  result = json.load(response)["response"]
+
+              if str(result["header"]["resultCode"]) != "0":
+                  raise RuntimeError("API response error")
+
+              body = result["body"]
+              total = int(body["totalCount"])
+              items = (body.get("items") or {}).get("item", [])
+
+              if isinstance(items, dict):
+                  items = [items]
+
+              print("Page:", page, "Total:", total)
+
+              if not items and (page - 1) * page_size < total:
+                  raise RuntimeError("Unexpected empty page")
+
+              for item in items:
+                  road = item.get("ROAD_NM_ADDR") or ""
+                  lot = item.get("LOTNO_ADDR") or ""
+                  date = item.get("LCPMT_YMD") or ""
+
+                  if "용인시 수지구" not in road + " " + lot:
+                      continue
+                  if item.get("OPN_ATMY_GRP_CD") != "4050000":
+                      continue
+                  if item.get("SALS_STTS_CD") != "01":
+                      continue
+                  if not str(start) <= date <= str(today):
+                      continue
+
+                  key = item["MNG_NO"]
+
+                  restaurants[key] = {
+                      "id": key,
+                      "name": item.get("BPLC_NM") or "",
+                      "address": road or lot,
+                      "lotAddress": lot,
+                      "date": date,
+                      "category": item.get("BZSTAT_SE_NM") or "",
+                      "status": "신규 인허가",
+                      "source": "행정안전부"
+                  }
+
+              if page * page_size >= total:
+                  break
+
+              page += 1
+
+          records = sorted(
+              restaurants.values(),
+              key=lambda x: (x["date"], x["name"]),
+              reverse=True
+          )
+
+          output = {
+              "updatedAt": now.isoformat(),
+              "count": len(records),
+              "items": records
+          }
+
+          os.makedirs("data", exist_ok=True)
+
+          with open("data/restaurants.json", "w", encoding="utf-8") as f:
+              json.dump(output, f, ensure_ascii=False, indent=2)
+
+          print("Collected restaurants:", len(records))
+          PY
+
+      - name: Save updated data
+        run: |
+          git config user.name "sujinow-bot"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+          git add data/restaurants.json
+          if git diff --cached --quiet; then
+            echo "No changes"
+          else
+            git commit -m "Update Suji restaurant data"
+            git push
+          fi
