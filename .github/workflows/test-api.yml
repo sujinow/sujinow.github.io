@@ -7,7 +7,7 @@ jobs:
   test-api:
     runs-on: ubuntu-latest
     steps:
-      - name: Test public data API
+      - name: Test Suji restaurants
         env:
           API_KEY: ${{ secrets.DATA_GO_KR_API_KEY }}
         run: |
@@ -16,12 +16,17 @@ jobs:
           import json
           import urllib.request
           import urllib.parse
+          from datetime import datetime, timedelta, timezone
+
+          today = datetime.now(timezone(timedelta(hours=9))).date()
+          start = today - timedelta(days=30)
 
           params = {
               "serviceKey": os.environ["API_KEY"],
               "pageNo": 1,
-              "numOfRows": 5,
-              "cond[BPLC_NM::LIKE]": "수지"
+              "numOfRows": 100,
+              "cond[OPN_ATMY_GRP_CD::EQ]": "4050000",
+              "cond[LCPMT_YMD::GTE]": str(start)
           }
 
           url = (
@@ -33,5 +38,39 @@ jobs:
           with urllib.request.urlopen(url, timeout=60) as response:
               data = json.load(response)
 
-          print(json.dumps(data, ensure_ascii=False, indent=2))
+          result = data["response"]
+          print("API 상태:", result["header"])
+
+          if str(result["header"]["resultCode"]) != "0":
+              raise RuntimeError("API response error")
+
+          body = result["body"]
+          print("전체 조회 건수:", body["totalCount"])
+
+          items = (body.get("items") or {}).get("item", [])
+          if isinstance(items, dict):
+              items = [items]
+
+          restaurants = []
+
+          for item in items:
+              road = item.get("ROAD_NM_ADDR") or ""
+              lot = item.get("LOTNO_ADDR") or ""
+
+              if "용인시 수지구" not in road + " " + lot:
+                  continue
+              if item.get("SALS_STTS_CD") != "01":
+                  continue
+              if not str(start) <= item.get("LCPMT_YMD", "") <= str(today):
+                  continue
+
+              restaurants.append({
+                  "name": item["BPLC_NM"],
+                  "address": road or lot,
+                  "date": item["LCPMT_YMD"],
+                  "category": item["BZSTAT_SE_NM"]
+              })
+
+          print("현재 페이지 수지구 매장 수:", len(restaurants))
+          print(json.dumps(restaurants, ensure_ascii=False, indent=2))
           PY
