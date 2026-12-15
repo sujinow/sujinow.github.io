@@ -1,9 +1,10 @@
 import json, re, time, urllib.request, urllib.parse, urllib.robotparser
 from datetime import datetime, timedelta, timezone, date
 from pathlib import Path
+from html.parser import HTMLParser
 from collect_events import Page
 BASE='https://www.lotteshopping.com'
-UA='SujiNowEventPilot/1.0'
+UA='SujiNowEventPilot/2.0'
 URLS=[BASE+'/store/main?cstrCd=0405',BASE+'/contents/shpgInfo?cstrCd=0405']
 def fetch(url):
     with urllib.request.urlopen(urllib.request.Request(url,headers={'User-Agent':UA}),timeout=25) as r:
@@ -41,6 +42,31 @@ def parse(html, url, day):
             except ValueError: pass
     return items
 
+class Probe(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.links=[]; self.scripts=[]; self.images=[]
+    def handle_starttag(self, tag, attrs):
+        a=dict(attrs)
+        if tag in ('a','button'):
+            keep={k:v for k,v in a.items() if k in ('href','onclick','id','class','aria-label','title') or k.startswith('data-')}
+            if keep: self.links.append(keep)
+        if tag=='script' and a.get('src'): self.scripts.append(a['src'])
+        if tag=='img': self.images.append({k:v for k,v in a.items() if k in ('src','data-src','alt')})
+
+def diagnostics(html, items):
+    p=Probe(); p.feed(html)
+    snippets=[]
+    for item in items:
+        title=item['title']; term=title.split(']')[-1].strip()
+        for m in list(re.finditer(re.escape(term),html,re.I))[:3]:
+            snippets.append({'title':title,'html':html[max(0,m.start()-1800):m.end()+1800]})
+    page=Page(); page.feed(html)
+    contexts=[]
+    for i,t in enumerate(page.parts):
+        if t in ('Shopping News','쇼핑뉴스','Read more'):
+            contexts.append(page.parts[max(0,i-5):i+10])
+    return {'titleSnippets':snippets,'textContexts':contexts[:100], 'linkCandidates':[a for a in p.links if re.search(r'shpg|news|event|detail|popup|read more',str(a),re.I)][:150], 'scriptSources':p.scripts[:80], 'imageCandidates':[a for a in p.images if re.search(r'event|news|shpg|popup',str(a),re.I)][:80]}
+
 def main():
     now=datetime.now(timezone(timedelta(hours=9))); report=dict(updatedAt=now.isoformat(),items=[],errors=[],pages=[])
     try:
@@ -48,7 +74,7 @@ def main():
         for url in URLS:
             if not robots.can_fetch(UA,url): raise ValueError('robots.txt disallows '+url)
             time.sleep(2); html=fetch(url); items=parse(html,url,now.date()); report['items'].extend(items)
-            report['pages'].append(dict(url=url,bytes=len(html.encode()),candidateCount=len(items)))
+            report['pages'].append(dict(url=url,bytes=len(html.encode()),candidateCount=len(items),diagnostics=diagnostics(html,items)))
     except Exception as e: report['errors'].append(str(e))
     report['candidateCount']=len(report['items']); report['datedCount']=sum(bool(x['endDate']) for x in report['items']); report['weekendCandidateCount']=sum(x['weekendOverlap'] is True for x in report['items'])
     Path('lotte-report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8'); print(json.dumps({k:v for k,v in report.items() if k!='items'},ensure_ascii=False))
