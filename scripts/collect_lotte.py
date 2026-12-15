@@ -2,7 +2,16 @@ import json, re, time, urllib.request, urllib.parse, urllib.robotparser
 from datetime import datetime, timedelta, timezone, date
 from pathlib import Path
 from html.parser import HTMLParser
-from collect_events import Page
+from html import unescape
+class Page(HTMLParser):
+    def __init__(self):
+        super().__init__(); self.parts=[]; self.skip=0
+    def handle_starttag(self,t,a):
+        if t in ('script','style'): self.skip+=1
+    def handle_endtag(self,t):
+        if t in ('script','style') and self.skip: self.skip-=1
+    def handle_data(self,d):
+        if not self.skip and d.strip(): self.parts.append(d.strip())
 BASE='https://www.lotteshopping.com'
 UA='SujiNowEventPilot/2.0'
 URLS=[BASE+'/store/main?cstrCd=0405',BASE+'/contents/shpgInfo?cstrCd=0405']
@@ -11,19 +20,17 @@ def fetch(url):
         if urllib.parse.urlparse(r.geturl()).hostname!='www.lotteshopping.com': raise ValueError('unexpected redirect')
         return r.read(3000000).decode(r.headers.get_content_charset() or 'utf-8',errors='replace')
 def parse(html, url, day):
-    p=Page(); p.feed(html); parts=p.parts; body=' '.join(parts)
+    p=Page(); p.feed(html); parts=[' '.join(x.split()) for x in p.parts]; body=' '.join(parts)
     if re.search(r'access denied|request blocked|접근이 차단|web firewall',body,re.I): raise ValueError('access blocked')
     items=[]
     if '/store/main' in url:
-        start=next((i for i,x in enumerate(parts) if x=='Shopping News'),-1)
-        if start<0: return items
-        end=next((i for i in range(start+1,len(parts)) if parts[i]=='쇼핑정보 보기'),len(parts))
-        section=parts[start+1:end]
+        start=next((i for i,x in enumerate(parts) if ' '.join(x.split())=='Shopping News'),-1)
+        section=parts[start+1:] if start>=0 else parts
         for i,x in enumerate(section):
-            if not x.startswith('쇼핑몰 수지점') or i==0 or i+1>=len(section): continue
-            title=section[i-1]; period=section[i+1]
-            if not re.search(r'\d+\.\d+.*[~～].*\d+\.\d+',period): continue
-            items.append(dict(title=title,location=x,periodRaw=period,sourceUrl=url,status='needs_review',region='수지',source='롯데몰 수지점'))
+            if x!='쇼핑몰 수지점' or i==0 or i+2>=len(section): continue
+            title=" ".join(section[i-1].split()); period=section[i+2] if i+2<len(section) else ""
+            if not re.search(r'\d+\.\d+.*[~～].*\d+\.\d+',period,re.S): continue
+            items.append(dict(title=title,location=x+" "+section[i+1],periodRaw=period,sourceStatusRaw=section[i-2] if i>=2 and section[i-2]=='행사 종료' else None,sourceUrl=url,status='needs_review',region='수지',source='롯데몰 수지점'))
     else:
         for i,x in enumerate(parts):
             if x=='쇼핑뉴스' and i+3<len(parts) and parts[i+3]=='Read more':
@@ -40,6 +47,18 @@ def parse(html, url, day):
                 start=date(year(y1) if y1 else end.year-(a>c),a,b)
                 if start<=end: item.update(startDate=str(start),endDate=str(end),yearInferred=not(y1 and y2),weekendOverlap=start<=sat+timedelta(days=1) and end>=sat,status='expired' if end<day else 'needs_review')
             except ValueError: pass
+    for fragment in re.findall(r'<a\b[^>]*>.*?</a>',html,re.I|re.S):
+        opening=fragment.split('>',1)[0]
+        m=re.search(r"goUrl\('([^']+)',\s*'([^']+)'\)",opening)
+        if not m: continue
+        tm=re.search(r'<h[234]\b[^>]*>(.*?)</h[234]>',fragment,re.S)
+        if not tm: continue
+        key=re.sub(r'\s+','',unescape(re.sub(r'<[^>]+>',' ',tm.group(1)))).casefold()
+        for item in items:
+            if re.sub(r'\s+','',item['title']).casefold()==key:
+                item.setdefault('eventId',m.group(2))
+                im=re.search(r'<img[^>]*src="([^"]+)"',fragment)
+                if im: item.setdefault('imageUrl',im.group(1))
     return items
 
 class Probe(HTMLParser):
@@ -63,12 +82,12 @@ def diagnostics(html, items):
     page=Page(); page.feed(html)
     contexts=[]
     for i,t in enumerate(page.parts):
-        if t in ('Shopping News','쇼핑뉴스','Read more'):
+        if t in ('Shopping News','쇼핑뉴스','Read more','쇼핑몰 수지점'):
             contexts.append(page.parts[max(0,i-5):i+10])
     return {'titleSnippets':snippets,'textContexts':contexts[:100], 'linkCandidates':[a for a in p.links if re.search(r'shpg|news|event|detail|popup|read more',str(a),re.I)][:150], 'scriptSources':p.scripts[:80], 'imageCandidates':[a for a in p.images if re.search(r'event|news|shpg|popup',str(a),re.I)][:80]}
 
 def main():
-    now=datetime.now(timezone(timedelta(hours=9))); report=dict(updatedAt=now.isoformat(),items=[],errors=[],pages=[])
+    now=datetime.now(timezone(timedelta(hours=9))); report=dict(version='5.0',updatedAt=now.isoformat(),items=[],errors=[],pages=[])
     try:
         robots=urllib.robotparser.RobotFileParser(); robots.parse(fetch(BASE+'/robots.txt').splitlines())
         for url in URLS:
@@ -76,6 +95,16 @@ def main():
             time.sleep(2); html=fetch(url); items=parse(html,url,now.date()); report['items'].extend(items)
             report['pages'].append(dict(url=url,bytes=len(html.encode()),candidateCount=len(items),diagnostics=diagnostics(html,items)))
     except Exception as e: report['errors'].append(str(e))
+    # Merge list and branch records by normalized title, keeping branch dates.
+    merged={}
+    for item in report['items']:
+        key=re.sub(r'\s+','',item['title']).casefold()
+        if key not in merged or (item.get('endDate') and not merged[key].get('endDate')): merged[key]=item
+    for item in report['items']:
+        key=re.sub(r'\s+','',item['title']).casefold()
+        for field in ('eventId','imageUrl'):
+            if item.get(field): merged[key].setdefault(field,item[field])
+    report['items']=list(merged.values())
     report['candidateCount']=len(report['items']); report['datedCount']=sum(bool(x['endDate']) for x in report['items']); report['weekendCandidateCount']=sum(x['weekendOverlap'] is True for x in report['items'])
     Path('lotte-report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8'); print(json.dumps({k:v for k,v in report.items() if k!='items'},ensure_ascii=False))
 if __name__=='__main__': main()
