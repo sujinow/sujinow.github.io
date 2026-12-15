@@ -1,0 +1,64 @@
+{
+  "items": [
+    {
+      "title": "[키즈] 미리 준비하는 신학기",
+      "location": "쇼핑몰 수지점 3F 본매장",
+      "startDate": "2026-12-12",
+      "endDate": "2027-01-31",
+      "sourceUrl": "https://www.lotteshopping.com/store/main?cstrCd=0405",
+      "sourceStatusRaw": "행사 종료",
+      "category": null,
+      "id": "롯데몰 수지점:SNM00000000000580636",
+      "source": "롯데몰 수지점",
+      "region": "수지"
+    },
+    {
+      "title": "[탑텐키즈] 홀리데이 프로모션",
+      "location": "쇼핑몰 수지점 3F 본매장",
+      "startDate": "2026-12-11",
+      "endDate": "2026-12-31",
+      "sourceUrl": "https://www.lotteshopping.com/store/main?cstrCd=0405",
+      "sourceStatusRaw": "행사 종료",
+      "category": null,
+      "id": "롯데몰 수지점:SNM00000000000579812",
+      "source": "롯데몰 수지점",
+      "region": "수지"
+    },
+    {
+      "title": "[에고이스트] 시그니처 컬렉션 Up To 70%",
+      "location": "쇼핑몰 수지점 B1 특설행사장",
+      "startDate": "2026-12-10",
+      "endDate": "2026-12-16",
+      "sourceUrl": "https://www.lotteshopping.com/store/main?cstrCd=0405",
+      "sourceStatusRaw": "행사 종료",
+      "category": null,
+      "id": "롯데몰 수지점:SNM00000000000579360",
+      "source": "롯데몰 수지점",
+      "region": "수지"
+    },
+    {
+      "title": "[미쏘] MIXXO 시즌오프",
+      "location": null,
+      "startDate": null,
+      "endDate": null,
+      "sourceUrl": "https://www.lotteshopping.com/contents/shpgInfo?cstrCd=0405",
+      "sourceStatusRaw": null,
+      "category": null,
+      "id": "롯데몰 수지점:SNM00000000000579026",
+      "source": "롯데몰 수지점",
+      "region": "수지"
+    },
+    {
+      "title": "[스파오키즈] Pop-Up 프로모션",
+      "location": null,
+      "startDate": null,
+      "endDate": null,
+      "sourceUrl": "https://www.lotteshopping.com/contents/shpgInfo?cstrCd=0405",
+      "sourceStatusRaw": null,
+      "category": null,
+      "id": "롯데몰 수지점:SNM00000000000572759",
+      "source": "롯데몰 수지점",
+      "region": "수지"
+    }
+  ]
+}
