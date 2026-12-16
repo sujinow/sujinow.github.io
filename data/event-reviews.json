@@ -11,5 +11,18 @@
     "source": "현대백화점 판교점",
     "region": "판교",
     "decision": "approved"
+  },
+  "롯데몰 수지점:SNM00000000000580636": {
+    "title": "[키즈] 미리 준비하는 신학기",
+    "location": "쇼핑몰 수지점 3F 본매장",
+    "startDate": "2026-12-12",
+    "endDate": "2027-01-31",
+    "sourceUrl": "https://www.lotteshopping.com/store/main?cstrCd=0405",
+    "sourceStatusRaw": "행사 종료",
+    "category": "행사·축제",
+    "id": "롯데몰 수지점:SNM00000000000580636",
+    "source": "롯데몰 수지점",
+    "region": "수지",
+    "decision": "rejected"
   }
 }
