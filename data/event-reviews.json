@@ -10,7 +10,11 @@
     "id": "현대백화점 판교점:E4802611515090",
     "source": "현대백화점 판교점",
     "region": "판교",
-    "decision": "approved"
+    "decision": "approved",
+    "description": "망토 무료 대여",
+    "hours": "1시간",
+    "scheduleNote": "토요일",
+    "imageUrl": "https://imgprism.ehyundai.com/evntCrdInf/imgPath/202611/04/9903e1fe-27de-46b3-8b49-891b66b77841.jpg"
   },
   "롯데몰 수지점:SNM00000000000580636": {
     "title": "[키즈] 미리 준비하는 신학기",
