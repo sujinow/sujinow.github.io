@@ -50,8 +50,12 @@ jobs:
                       print("Page:", page, "HTTP error:", e.code)
                       if e.code not in (429, 500, 502, 503, 504):
                           raise RuntimeError(f"HTTP error {e.code}") from None
-                  except (urllib.error.URLError, TimeoutError):
+                  except urllib.error.URLError as e:
                       print("Connection error on page:", page)
+                      print("Error type:", type(e.reason).__name__)
+                      print("Error detail:", str(e.reason))
+                  except TimeoutError:
+                      print("Connection timeout on page:", page)
 
                   if attempt == 4:
                       raise RuntimeError(f"Page {page} failed after 5 attempts")
