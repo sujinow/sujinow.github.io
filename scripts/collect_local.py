@@ -72,8 +72,33 @@ def library_items(p,url,today):
    break
  return out
 
+def enrich_art(item, report):
+ idx=item.get('id','').removeprefix('art-')
+ if not idx.isdigit(): return
+ url='https://www.yicf.or.kr/main/show/view.do?show_type=all&viewType=bbs&SHOW_IDX='+idx
+ try:
+  p=fetch(url)
+  if not any(norm(item['title']) in norm(t) for t in p.parts):
+   raise ValueError('detail title not confirmed')
+  item['sourceUrl']=url
+  item['detailVerified']=True
+  images=[dict(url=urllib.parse.urljoin(url,x['src']),alt=x.get('alt','')) for x in p.images if x.get('src','').startswith('/upload/image/')]
+  item['posterCandidates']=images
+  if len(images)==1: item['imageUrl']=images[0]['url']
+  labels={'관람연령':'audience','관람등급':'audience','관람료':'price','입장료':'price','티켓가격':'price','공연시간':'time','문의':'contact','문의전화':'contact'}
+  for i,t in enumerate(p.parts):
+   for label,key in labels.items():
+    if t.strip().rstrip(':')==label and i+1<len(p.parts):
+     value=p.parts[i+1]
+     if value not in labels and len(value)<300: item.setdefault(key,value)
+    elif t.startswith(label+':') or t.startswith(label+' :'):
+     item.setdefault(key,t.split(':',1)[1].strip())
+  report['details'].append(dict(id=item['id'],url=url,parts=p.parts,images=p.images,links=p.links))
+ except Exception as e:
+  report['detailErrors'].append(dict(id=item['id'],url=url,error=str(e)))
+
 def main():
- today=datetime.now(timezone(timedelta(hours=9))).date(); report={'version':'local-pilot-2','items':[],'pages':[],'errors':[]}
+ today=datetime.now(timezone(timedelta(hours=9))).date(); report={'version':'local-pilot-3','items':[],'pages':[],'errors':[]}
  queue=[('art',ART+str(i)) for i in range(1,6)]+[('library',LIB)]; seen=set()
  while queue:
   kind,url=queue.pop(0)
@@ -93,6 +118,12 @@ def main():
       u=urllib.parse.urljoin(url,link['href']); q=urllib.parse.urlsplit(u)
       if q.scheme=='https' and q.netloc=='lib.yongin.go.kr' and q.path.startswith('/suji/') and u!=url and not q.fragment: queue.append(('library',u)); break
   except Exception as e: report['errors'].append({'url':url,'error':str(e)})
+ report['details']=[]; report['detailErrors']=[]
+ for item in report['items']:
+  if item['source']=='용인문화재단': enrich_art(item,report)
+  else:
+   s=item.get('registrationStatus','')
+   item['registrationState']='upcoming' if '예정' in s else 'closed' if '마감' in s or '종료' in s else 'open' if '접수중' in s.replace(' ','') or '신청가능' in s.replace(' ','') else 'unknown'
  report['candidateCount']=len(report['items']); Path('local-report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
  print('Candidates:',report['candidateCount'],'Errors:',report['errors'])
 if __name__=='__main__': main()
