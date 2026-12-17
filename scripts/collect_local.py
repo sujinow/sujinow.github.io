@@ -72,6 +72,44 @@ def library_items(p,url,today):
    break
  return out
 
+def extract_detail(item,p,url):
+ images=[]
+ for x in p.images:
+  u=urllib.parse.urljoin(url,x.get('src','')); q=urllib.parse.urlsplit(u)
+  if '홍보포스터' in x.get('alt','') and q.scheme=='https' and q.hostname in ('www.yicf.or.kr','shc648641-shc648641.ktcdn.co.kr') and q.path.startswith('/upload/image/'):
+   images.append(dict(url=u,alt=x.get('alt','')))
+ item['posterCandidates']=images
+ if len({x['url'] for x in images})==1: item['posterCandidateUrl']=images[0]['url']
+ # Do not publish third-party posters until usage rights are verified.
+ labels={'관람연령':'audience','관람등급':'audience','관람료':'price','입장료':'price','티켓가격':'price','기본가':'price','공연시간':'time','관람시간':'time','문의':'contact','문의전화':'contact'}
+ boundaries=set(labels)|{'기타정보','상세정보','공연명','공연장소','공연기간','예매하기','목록','관람장소','관람기간'}
+ for i,t in enumerate(p.parts):
+  label=t.strip().rstrip(':')
+  if label in labels and i+1<len(p.parts):
+   values=[]
+   for v in p.parts[i+1:i+7]:
+    if v in boundaries or len(v)>300: break
+    values.append(v)
+    if label!='관람시간': break
+   if values: item.setdefault(labels[label],' / '.join(values))
+  else:
+   for label,key in labels.items():
+    if t.startswith(label+':') or t.startswith(label+' :'):
+     item.setdefault(key,t.split(':',1)[1].strip())
+
+def registration_state(s):
+ s=s.replace(' ','')
+ return 'upcoming' if '예정' in s or '신청전' in s or '접수전' in s else 'closed' if '마감' in s or '종료' in s else 'open' if any(k in s for k in ('접수중','신청가능','신청중')) else 'unknown'
+
+def candidate(item):
+ if not item.get('id'): return None
+ x=dict(item)
+ x['region']='수지' if x['source']=='용인시 도서관' else '용인'
+ x['category']='도서관 프로그램' if x['source']=='용인시 도서관' else '문화행사'
+ x['sourceStatusRaw']=x.get('registrationStatus')
+ x.pop('imageUrl',None)
+ return x
+
 def enrich_art(item, report):
  idx=item.get('id','').removeprefix('art-')
  if not idx.isdigit(): return
@@ -82,23 +120,13 @@ def enrich_art(item, report):
    raise ValueError('detail title not confirmed')
   item['sourceUrl']=url
   item['detailVerified']=True
-  images=[dict(url=urllib.parse.urljoin(url,x['src']),alt=x.get('alt','')) for x in p.images if x.get('src','').startswith('/upload/image/')]
-  item['posterCandidates']=images
-  if len(images)==1: item['imageUrl']=images[0]['url']
-  labels={'관람연령':'audience','관람등급':'audience','관람료':'price','입장료':'price','티켓가격':'price','공연시간':'time','문의':'contact','문의전화':'contact'}
-  for i,t in enumerate(p.parts):
-   for label,key in labels.items():
-    if t.strip().rstrip(':')==label and i+1<len(p.parts):
-     value=p.parts[i+1]
-     if value not in labels and len(value)<300: item.setdefault(key,value)
-    elif t.startswith(label+':') or t.startswith(label+' :'):
-     item.setdefault(key,t.split(':',1)[1].strip())
+  extract_detail(item,p,url)
   report['details'].append(dict(id=item['id'],url=url,parts=p.parts,images=p.images,links=p.links))
  except Exception as e:
   report['detailErrors'].append(dict(id=item['id'],url=url,error=str(e)))
 
 def main():
- today=datetime.now(timezone(timedelta(hours=9))).date(); report={'version':'local-pilot-3','items':[],'pages':[],'errors':[]}
+ today=datetime.now(timezone(timedelta(hours=9))).date(); report={'version':'local-pilot-4','items':[],'pages':[],'errors':[]}
  queue=[('art',ART+str(i)) for i in range(1,6)]+[('library',LIB)]; seen=set()
  while queue:
   kind,url=queue.pop(0)
@@ -123,7 +151,8 @@ def main():
   if item['source']=='용인문화재단': enrich_art(item,report)
   else:
    s=item.get('registrationStatus','')
-   item['registrationState']='upcoming' if '예정' in s else 'closed' if '마감' in s or '종료' in s else 'open' if '접수중' in s.replace(' ','') or '신청가능' in s.replace(' ','') else 'unknown'
+   item['registrationState']=registration_state(s)
+ report['candidates']=list({x['id']:x for item in report['items'] if (x:=candidate(item)) is not None}.values())
  report['candidateCount']=len(report['items']); Path('local-report.json').write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding='utf-8')
  print('Candidates:',report['candidateCount'],'Errors:',report['errors'])
 if __name__=='__main__': main()
