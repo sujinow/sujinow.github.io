@@ -167,6 +167,18 @@
       "id": "롯데몰 수지점:SNM00000000000581113",
       "source": "롯데몰 수지점",
       "region": "수지"
+    },
+    {
+      "title": "이미지 사진 쌤소나이트 크리스마스 프로모션",
+      "location": null,
+      "startDate": "2026-12-01",
+      "endDate": "2026-12-31",
+      "sourceUrl": "https://www.ehyundai.com/newPortal/SN/SN_0201000.do?branchCd=B00148000&category=event&evntCrdCd=E4802612520129",
+      "sourceStatusRaw": null,
+      "category": "기타",
+      "id": "현대백화점 판교점:E4802612520129",
+      "source": "현대백화점 판교점",
+      "region": "판교"
     }
   ]
 }
