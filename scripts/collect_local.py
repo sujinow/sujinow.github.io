@@ -6,15 +6,18 @@ UA='SujiNowEventPilot/1.0'
 ART='https://www.yicf.or.kr/main/show/list.do?menuNo=010000&show_type=all&subMenuNo=010100&viewType=bbs&page='
 LIB='https://lib.yongin.go.kr/suji/siteMap.do'
 class Page(HTMLParser):
- def __init__(self): super().__init__(); self.parts=[]; self.links=[]; self.skip=0; self.anchor=None
+ def __init__(self): super().__init__(); self.parts=[]; self.links=[]; self.skip=0; self.anchor=None; self.images=[]; self.scripts=[]; self.forms=[]
  def handle_starttag(self,t,a):
   a=dict(a)
+  if t=='img': self.images.append(a)
+  if t in ('form','input'): self.forms.append({'tag':t,**a})
   if t in ('script','style'): self.skip+=1
   if t=='a': self.anchor={'href':a.get('href',''),'onclick':a.get('onclick',''),'text':''}
  def handle_endtag(self,t):
   if t in ('script','style') and self.skip: self.skip-=1
   if t=='a' and self.anchor is not None: self.links.append(self.anchor); self.anchor=None
  def handle_data(self,d):
+  if self.skip and re.search(r"goAction|fnDetail|view.do|lectureDetail",d): self.scripts.append(d[:30000])
   if not self.skip and d.strip():
    self.parts.append(' '.join(d.split()))
    if self.anchor is not None: self.anchor['text']+=' '+d.strip()
@@ -51,17 +54,39 @@ def art_items(p,url,today):
   out.append(dict(title=title,location=loc,startDate=a,endDate=b,sourceUrl=url,source='용인문화재단',status='needs_review'))
  return out
 
+def norm(s): return ' '.join(s.split())
+def library_items(p,url,today):
+ out=[]
+ for link in p.links:
+  m=re.search(r"fnDetail\('([0-9]+)'\)",link['onclick'])
+  if not m: continue
+  branch,sep,title=norm(link['text']).partition(' ')
+  if branch not in ('수지','성복','동천','죽전','상현','풍덕천') or not title: continue
+  for i,t in enumerate(p.parts):
+   if norm(t)!=title or i==0 or p.parts[i-1]!=branch: continue
+   fields=p.parts[i+1:i+8]
+   if len(fields)!=7 or not fields[2].startswith('수강기간'): continue
+   dates=re.findall(r'\d{4}\.\d{2}\.\d{2}',fields[2]); dates=[d.replace('.','-') for d in dates]
+   if not dates or dates[-1]<today.isoformat(): continue
+   out.append(dict(id='library-'+m.group(1),title=title,location=branch+'도서관 / '+fields[1].partition(':')[2].strip(),startDate=dates[0],endDate=dates[-1],audience=fields[0].partition(':')[2].strip(),schedule=fields[2],registrationPeriod=fields[3],capacity=fields[4],waiting=fields[5],registrationStatus=fields[6],sourceUrl=url,source='용인시 도서관',status='needs_review'))
+   break
+ return out
+
 def main():
- today=datetime.now(timezone(timedelta(hours=9))).date(); report={'version':'local-pilot-1','items':[],'pages':[],'errors':[]}
- queue=[('art',ART+str(i)) for i in range(1,4)]+[('library',LIB)]; seen=set()
+ today=datetime.now(timezone(timedelta(hours=9))).date(); report={'version':'local-pilot-2','items':[],'pages':[],'errors':[]}
+ queue=[('art',ART+str(i)) for i in range(1,6)]+[('library',LIB)]; seen=set()
  while queue:
   kind,url=queue.pop(0)
   if url in seen: continue
   seen.add(url)
   try:
-   p=fetch(url); items=art_items(p,url,today) if kind=='art' else []
+   p=fetch(url); items=art_items(p,url,today) if kind=='art' else library_items(p,url,today)
+   if kind=='art':
+    for item in items:
+     matches=[l for l in p.links if norm(l['text']) in (norm(item['title']),norm(item['title']+' 공연'),norm(item['title']+' 전시'),norm(item['title']+' 행사'),norm(item['title']+' 상숲')) and re.search(r"goAction\('([0-9]+)'\)",l['onclick'])]
+     if len(matches)==1: item['id']='art-'+re.search(r"goAction\('([0-9]+)'\)",matches[0]['onclick']).group(1)
    report['items'].extend(items)
-   report['pages'].append(dict(url=url,kind=kind,parts=p.parts,links=p.links,candidateCount=len(items)))
+   report['pages'].append(dict(url=url,kind=kind,parts=p.parts,links=p.links,candidateCount=len(items),images=p.images,scripts=p.scripts,forms=p.forms))
    if url==LIB:
     for link in p.links:
      if '문화행사신청' in link['text'].replace(' ',''):
