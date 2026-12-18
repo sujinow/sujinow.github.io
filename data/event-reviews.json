@@ -53,5 +53,30 @@
     "source": "용인문화재단",
     "region": "용인",
     "decision": "approved"
+  },
+  "용인시 도서관:library-138261": {
+    "title": "성복도서관 1월 재능기부 프로그램 「영어스토리텔링 Fun to Read」- (1~3주 일) 15:00 (초1-3학년)",
+    "location": "성복도서관 / 성복도서관 지하1층 다목적실",
+    "startDate": "2027-01-03",
+    "endDate": "2027-01-17",
+    "sourceUrl": "https://lib.yongin.go.kr/suji/menu/12408/program/30027/lectureList.do",
+    "sourceStatusRaw": "신청전(D-10)",
+    "category": "도서관 프로그램",
+    "audience": "초등 (초등 1-3학년(2017년~2019년생) ,예비초1)",
+    "price": null,
+    "hours": "수강기간 : 2027.01.03(일) ~ 2027.01.17(일) 15:00 ~ 16:30 3회",
+    "scheduleNote": null,
+    "registrationPeriod": "접수기간 : 2026.12.28(월) 10:00 ~ 2027.01.01(금) 15:00",
+    "registrationStatus": "신청전(D-10)",
+    "registrationState": "upcoming",
+    "capacity": "신청 : 0/12",
+    "waiting": "(대기 : 0/5)",
+    "posterCandidateUrl": null,
+    "detailVerified": null,
+    "collectedAt": "2026-12-18T13:14:51.369108+09:00",
+    "id": "용인시 도서관:library-138261",
+    "source": "용인시 도서관",
+    "region": "수지",
+    "decision": "approved"
   }
 }
