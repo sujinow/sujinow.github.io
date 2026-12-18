@@ -28,5 +28,30 @@
     "source": "롯데몰 수지점",
     "region": "수지",
     "decision": "rejected"
+  },
+  "용인문화재단:art-17032": {
+    "title": "AI문화예술 특별행사 <AI랑 상상해, 숲!>",
+    "location": "용인어린이상상의숲",
+    "startDate": "2026-12-18",
+    "endDate": "2026-12-20",
+    "sourceUrl": "https://www.yicf.or.kr/main/show/view.do?show_type=all&viewType=bbs&SHOW_IDX=17032",
+    "sourceStatusRaw": null,
+    "category": "공연·전시",
+    "audience": "전체관람등급",
+    "price": "무료",
+    "hours": "10:00~17:00",
+    "scheduleNote": null,
+    "registrationPeriod": null,
+    "registrationStatus": null,
+    "registrationState": null,
+    "capacity": null,
+    "waiting": null,
+    "posterCandidateUrl": "https://shc648641-shc648641.ktcdn.co.kr/upload/image/20261215/CF1F1EB27AE141D5B6D6A2604B992935.jpg",
+    "detailVerified": true,
+    "collectedAt": "2026-12-18T13:14:51.369108+09:00",
+    "id": "용인문화재단:art-17032",
+    "source": "용인문화재단",
+    "region": "용인",
+    "decision": "approved"
   }
 }
