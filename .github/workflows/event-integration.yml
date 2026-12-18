@@ -7,22 +7,41 @@ permissions:
   contents: write
 concurrency:
   group: event-integration
+  cancel-in-progress: false
 jobs:
   collect:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
-      - run: python scripts/collect_events.py
-      - run: python scripts/collect_lotte.py
-      - run: python scripts/merge_events.py
-      - run: |
+      - name: Hyundai events
+        run: python scripts/collect_events.py
+        continue-on-error: true
+      - name: Lotte events
+        run: python scripts/collect_lotte.py
+        continue-on-error: true
+      - name: Yongin culture and library
+        run: python scripts/collect_local.py
+        continue-on-error: true
+      - name: Merge candidates
+        run: python scripts/merge_events.py
+      - name: Save candidate data
+        run: |
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add data/event-candidates.json
-          git diff --cached --quiet || (git commit -m 'Update event candidates' && git pull --rebase && git push)
+          if ! git diff --cached --quiet; then
+            git commit -m 'Update event candidates'
+            git pull --rebase
+            git push
+          fi
       - uses: actions/upload-artifact@v4
+        if: always()
         with:
           name: combined-event-report
+          if-no-files-found: warn
           path: |
             event-report.json
             lotte-report.json
+            local-report.json
+            merge-status.json
